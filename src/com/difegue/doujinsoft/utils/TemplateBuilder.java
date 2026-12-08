@@ -52,14 +52,14 @@ public class TemplateBuilder {
 	/*
 	 * Build SQL query that includes survey rating aggregation
 	 */
-	protected String buildQueryWithSurveyRatings(String selectType, String selectFields, 
+	protected String buildQueryWithSurveyRatings(String selectType, String selectFields,
 			String fromWhereClause, String orderByClause, boolean isCount) {
-		
+
 		if (isCount) {
 			// For count queries, we don't need the survey join
 			return selectType + " COUNT(" + tableName + ".id) FROM " + fromWhereClause;
 		}
-		
+
 		// Determine survey type based on table name
 		int surveyType = 0; // Default to GAME
 		if (tableName.equals("Records")) {
@@ -67,13 +67,13 @@ public class TemplateBuilder {
 		} else if (tableName.equals("Manga")) {
 			surveyType = 2;
 		}
-		
+
 		// Parse the fromWhereClause to extract table and where conditions
 		// fromWhereClause format: "TableName WHERE conditions"
 		String[] parts = fromWhereClause.split(" WHERE ", 2);
 		String tableClause = parts[0];
 		String whereClause = parts.length > 1 ? parts[1] : "";
-		
+
 		// Build query with LEFT JOIN to aggregate survey ratings
 		StringBuilder query = new StringBuilder();
 		query.append(selectType).append(" ");
@@ -83,17 +83,17 @@ public class TemplateBuilder {
 		query.append("FROM ").append(tableClause).append(" ");
 		query.append("LEFT JOIN Surveys ON ").append(tableName).append(".hash = Surveys.miohash ");
 		query.append("AND Surveys.type = ").append(surveyType).append(" ");
-		
+
 		if (!whereClause.isEmpty()) {
 			query.append("WHERE ").append(whereClause).append(" ");
 		}
-		
+
 		query.append("GROUP BY ").append(tableName).append(".hash ");
-		
+
 		if (!orderByClause.isEmpty()) {
 			query.append("ORDER BY ").append(orderByClause).append(" ");
 		}
-		
+
 		return query.toString();
 	}
 
@@ -173,9 +173,9 @@ public class TemplateBuilder {
 
 		// Specific hash request
 		if (request.getParameterMap().containsKey("id")) {
-			
-			String singleItemQuery = buildQueryWithSurveyRatings("SELECT", "*", 
-				tableName + " WHERE " + tableName + ".hash = ?", "", false);
+
+			String singleItemQuery = buildQueryWithSurveyRatings("SELECT", "*",
+					tableName + " WHERE " + tableName + ".hash = ?", "", false);
 			PreparedStatement statement = connection.prepareStatement(singleItemQuery);
 			statement.setString(1, request.getParameter("id").toLowerCase());
 
@@ -236,7 +236,8 @@ public class TemplateBuilder {
 	/*
 	 * Default query or search by creator name and/or content name
 	 */
-	protected void performSearchQuery(String defaultOrderBy, String additionalWhereClause, boolean includeThemeGames) throws Exception {
+	protected void performSearchQuery(String defaultOrderBy, String additionalWhereClause, boolean includeThemeGames)
+			throws Exception {
 
 		String orderBy = defaultOrderBy;
 
@@ -253,8 +254,8 @@ public class TemplateBuilder {
 		// Add conditions based on parameters
 		if (isContentNameSearch || isCreatorNameSearch)
 			whereConditions.add(tableName + ".name LIKE ? AND " + tableName + ".creator LIKE ?");
-		
-		if (!additionalWhereClause.isEmpty()) 
+
+		if (!additionalWhereClause.isEmpty())
 			whereConditions.add(additionalWhereClause);
 
 		if (!includeThemeGames)
@@ -263,11 +264,11 @@ public class TemplateBuilder {
 		String baseWhereClause = tableName;
 		if (!whereConditions.isEmpty())
 			baseWhereClause += " WHERE " + String.join(" AND ", whereConditions);
-		
-		String query = buildQueryWithSurveyRatings("SELECT", "*", 
-			baseWhereClause, orderBy + " LIMIT 15 OFFSET ?", false);
-		String queryCount = buildQueryWithSurveyRatings("SELECT", "COUNT(id)", 
-			baseWhereClause, "", true);
+
+		String query = buildQueryWithSurveyRatings("SELECT", "*",
+				baseWhereClause, orderBy + " LIMIT 15 OFFSET ?", false);
+		String queryCount = buildQueryWithSurveyRatings("SELECT", "COUNT(id)",
+				baseWhereClause, "", true);
 
 		PreparedStatement ret = connection.prepareStatement(query);
 		PreparedStatement retCount = connection.prepareStatement(queryCount);
@@ -313,7 +314,8 @@ public class TemplateBuilder {
 	/*
 	 * Query search by creator ID or cartridge ID
 	 */
-	protected void performCreatorSearchQuery(String defaultOrderBy, String additionalWhereClause, boolean includeThemeGames) throws Exception {
+	protected void performCreatorSearchQuery(String defaultOrderBy, String additionalWhereClause,
+			boolean includeThemeGames) throws Exception {
 		// Get creatorId and cartridgeId for search query
 		String creatorId = request.getParameter("creator_id");
 		String cartridgeId = request.getParameter("cartridge_id");
@@ -321,7 +323,7 @@ public class TemplateBuilder {
 
 		// Build the where clause for creator search
 		String baseWhereClause = tableName + " WHERE ";
-		baseWhereClause += includeThemeGames ? "" : tableName + ".id NOT LIKE '%them%' AND";
+		baseWhereClause += includeThemeGames ? "" : tableName + ".id NOT LIKE '%them%' AND ";
 		baseWhereClause += additionalWhereClause.isEmpty() ? "" : additionalWhereClause + " AND ";
 		baseWhereClause += tableName + ".creatorID = ? ";
 		baseWhereClause += isLegitCart ? " OR " + tableName + ".cartridgeID = ? " : "";
@@ -338,10 +340,10 @@ public class TemplateBuilder {
 			orderBy = tableName + ".normalizedName ASC";
 		}
 
-		String query = buildQueryWithSurveyRatings("SELECT", "*", 
-			baseWhereClause, orderBy + " LIMIT 15 OFFSET ?", false);
-		String queryCount = buildQueryWithSurveyRatings("SELECT", "COUNT(id)", 
-			baseWhereClause, "", true);
+		String query = buildQueryWithSurveyRatings("SELECT", "*",
+				baseWhereClause, orderBy + " LIMIT 15 OFFSET ?", false);
+		String queryCount = buildQueryWithSurveyRatings("SELECT", "COUNT(id)",
+				baseWhereClause, "", true);
 
 		PreparedStatement ret = connection.prepareStatement(query);
 		PreparedStatement retCount = connection.prepareStatement(queryCount);
