@@ -3,7 +3,7 @@
 	"collection_color": "pink",
 	"collection_icon": "book",
 	"collection_type": "record",
-	"background_pic": "./img/bg_mix.png",
+	"background_pic": "./img/bg_rec.png",
 	"collection_desc": "Records from the VixyNyan Collection.",
 	"collection_desc2": "Original can be downloaded at http://vixynya.blog6.fc2.com/.",
 	"mios": [
@@ -145,7 +145,6 @@
 		"e23e61445525826f4f44a16413f042ec",
 		"024b38aadd4035847542c787fd07e45e",
 		"9b111c5b0c0cd67597a48bc8524993a7",
-		"9e7616636104298c68e880b130ca3c25",
 		"7afaf60daa41fad91c166b892246fc49",
 		"06aa2dc3395ca20f3e41e71ec44a790e",
 		"cff37ff98a52f6aa6c25e57dcdfd18e9",

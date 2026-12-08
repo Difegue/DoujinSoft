@@ -1,0 +1,29 @@
+{
+    "collection_type": "game",
+    "collection_name": "RaymanWare D.I.Y",
+    "collection_color": "green",
+    "collection_icon": "child_care",
+    "background_pic": "./img/bg_home.jpg",
+    "collection_desc": "All the games from MilesTheCreator\u0027s RaymanWare DIY project!",
+    "collection_desc2": "Check the original website here: https://milesthecreator.wixsite.com/offical-website/warioware-d-i-y-rayman",
+    "mios": [
+        "339ea5230dfb4b6e35fda425e4ec7c2c",
+        "8fb1d6f11eff91724182b99aad478e8d",
+        "16b66d33e6b9c141cb8777044cd2144d",
+        "c82ca9eb48b3f27c36082793b8f2efb4",
+        "dd40e7ab83ddfc1087b7034fbcef64f2",
+        "867f2aae20e07575853a0c063e18042c",
+        "23386134f19f005ba26860f3da6bd600",
+        "c08708ddbdd9e4c9805232e702599b0c",
+        "6196caf3b931614755d0b0da2758ab0c",
+        "401620bc51521f2576858da071160d18",
+        "80a84691ede8dfc14c1c2a86985a4066",
+        "3ed965b2f2df79ee5dc1623a67e5340b",
+        "f859170437dbb39baf45cbd4b85b01f6",
+        "3e1da64502ac7c2cfb6ec344cc86e39e",
+        "c9a2546032c17cceda6816641237c04f",
+        "d1c58a5415411d276cc7384cd85d9824",
+        "da997de9e7ec77a70ef053d893c45fdf",
+        "308575171fc20634fa1a119fb432c2b5"
+    ]
+}
