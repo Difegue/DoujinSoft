@@ -49,14 +49,14 @@ public class ServerInit implements javax.servlet.ServletContextListener {
                 + "(friendcode TEXT, "
                 + "PRIMARY KEY(`friendcode`) )");
 
-        // Hash of a mio's content minus its per-copy header fields, used to reject re-uploaded copies.
-        // SQLite has no ADD COLUMN IF NOT EXISTS: this fails harmlessly once the column is there.
-        for (String table : new String[] { "Games", "Manga", "Records" }) {
-            try {
-                statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN contentHash TEXT");
-            } catch (SQLException e) {
-                // column already exists
-            }
+        // Oneshot update to add contentHash column to all tables
+        // TODO: update the create table statements above at some point in the future.
+        try {
+            statement.executeUpdate("ALTER TABLE Games ADD COLUMN contentHash TEXT");
+            statement.executeUpdate("ALTER TABLE Manga ADD COLUMN contentHash TEXT");
+            statement.executeUpdate("ALTER TABLE Records ADD COLUMN contentHash TEXT");
+        } catch (SQLException e) {
+            // column already exists
         }
     }
 

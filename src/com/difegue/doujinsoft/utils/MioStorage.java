@@ -12,6 +12,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -39,8 +40,11 @@ public class MioStorage {
     }
 
     /**
-     * Hash of a mio ignoring the header fields that differ between copies of the same
-     * mio (16-bit checksum at 0x10, a 16-bit field at 0xAC that varies between identical copies, then serial/ID, creator ID, timestamp, lock flag, cartridge ID: 0xCF-0xFF).
+     * Hash of a mio ignoring the header fields that differ between copies of the
+     * same
+     * mio (16-bit checksum at 0x10, a 16-bit field at 0xAC that varies between
+     * identical copies, then serial/ID, creator ID, timestamp, lock flag, cartridge
+     * ID: 0xCF-0xFF).
      */
     public static String computeContentHash(byte[] data) {
         byte[] copy = data.clone();
@@ -246,22 +250,110 @@ public class MioStorage {
         }
     }
 
+    /**
+     * Fill content hashes for database rows created before contentHash was added.
+     * Existing hashes are left untouched and duplicate entries are only reported.
+     */
+    public static String BackfillContentHashes(Connection connection, String dataDir, Logger logger, int type)
+            throws SQLException {
+
+        StringBuilder output = new StringBuilder();
+
+        String table = "";
+        String subdirectory = "";
+
+        switch (type) {
+            case MioUtils.Types.GAME:
+                table = "Games";
+                subdirectory = "game";
+                break;
+            case MioUtils.Types.MANGA:
+                table = "Manga";
+                subdirectory = "manga";
+                break;
+            case MioUtils.Types.RECORD:
+                table = "Records";
+                subdirectory = "record";
+                break;
+        }
+
+        int updated = 0;
+        int unreadable = 0;
+        File uncompressedFile = null;
+        logger.log(Level.INFO, "Scanning and generating contenthash for files in " + subdirectory);
+
+        File[] gameFiles = new File(dataDir + "/mio/" + subdirectory).listFiles();
+        try (PreparedStatement update = connection.prepareStatement(
+                "UPDATE " + table + " SET contentHash = ? WHERE hash = ? AND contentHash IS NULL")) {
+
+            for (File f : gameFiles) {
+                if (!f.isDirectory()) {
+                    try {
+                        // Assumes standard FS structure of every mio being named its DB hash
+                        String hash = f.getName().replace(".miozip", "");
+                        uncompressedFile = MioCompress.uncompressMio(f);
+                        byte[] mioData = FileByteOperations.read(uncompressedFile.getAbsolutePath());
+                        String contentHash = computeContentHash(mioData);
+
+                        update.setString(1, contentHash);
+                        update.setString(2, hash);
+                        updated += update.executeUpdate();
+                    } catch (Exception e) {
+                        unreadable++;
+                        output.append("Unreadable: ").append(f.getName()).append("\n");
+                        logger.log(Level.WARNING, table + ": cannot backfill content hash for " + f.getName(), e);
+                        continue;
+                    } finally {
+                        if (uncompressedFile != null && uncompressedFile.exists()) {
+                            uncompressedFile.delete();
+                        }
+                    }
+                }
+            }
+        }
+
+        output.append(
+                "\n\n\nTable " + table + " -- " + "Updated " + updated + " files -- " + unreadable
+                        + " files were unreadable\n");
+
+        // Check for duplicate content hashes in the table
+        try (PreparedStatement duplicates = connection.prepareStatement(
+                "SELECT contentHash, group_concat(hash || ' ' || name, '\n    ') AS members "
+                        + "FROM " + table + " WHERE contentHash IS NOT NULL "
+                        + "GROUP BY contentHash HAVING count(*) > 1")) {
+            try (ResultSet rows = duplicates.executeQuery()) {
+                while (rows.next()) {
+                    output.append("  duplicates of hash ")
+                            .append(rows.getString("contentHash"))
+                            .append(": \n    ")
+                            .append(rows.getString("members"))
+                            .append("\n");
+                }
+            }
+        }
+
+        return output.toString();
+    }
+
     /*
      * Test method to update files in /mio directory with creatorIDs.
-     * This is split into subdirectories (games, manga, and records) due to the size of the return string.
+     * This is split into subdirectories (games, manga, and records) due to the size
+     * of the return string.
      */
-    public static void UpdateMetadata(Connection connection, String dataDir, Logger logger, String subdirectory) throws SQLException {
+    public static void UpdateMetadata(Connection connection, String dataDir, Logger logger, String subdirectory)
+            throws SQLException {
         File[] gameFiles = new File(dataDir + "/mio/" + subdirectory).listFiles();
-        
+
         PreparedStatement query = null;
+        File uncompressedFile = null;
         logger.log(Level.INFO, "Mio metadata update: Looping Files - " + subdirectory);
+
         for (File f : gameFiles) {
             if (!f.isDirectory()) {
-                try
-                {
-                    File uncompressedFile = MioCompress.uncompressMio(f);
+                try {
+                    uncompressedFile = MioCompress.uncompressMio(f);
                     byte[] mioData = FileByteOperations.read(uncompressedFile.getAbsolutePath());
-    
+
                     Metadata metadata = new Metadata(mioData);
                     String hash = MioStorage.computeMioHash(mioData);
                     String name = metadata.getName();
@@ -270,19 +362,22 @@ public class MioStorage {
                     String creator = metadata.getCreator();
                     String creatorId = metadata.getCreatorId();
                     String cartridgeId = metadata.getCartridgeId();
-    
+
                     int type = mioData.length;
-    
+
                     // Log and execute query
-                    query = UpdateMetadataQuery(connection, type, hash, name, desc, brand, creator, creatorId, cartridgeId);
+                    query = UpdateMetadataQuery(connection, type, hash, name, desc, brand, creator, creatorId,
+                            cartridgeId);
                     logger.log(Level.INFO, query.toString());
                     query.executeUpdate();
                     uncompressedFile.delete();
-                }
-                catch (Exception e)
-                {
+                } catch (Exception e) {
                     logger.log(Level.SEVERE, e.getMessage());
                     continue;
+                } finally {
+                    if (uncompressedFile != null && uncompressedFile.exists()) {
+                        uncompressedFile.delete();
+                    }
                 }
             }
         }
@@ -291,23 +386,23 @@ public class MioStorage {
     /*
      * Test method to get SQL statement to update creator ID
      */
-    private static PreparedStatement UpdateMetadataQuery(Connection co, int type, String hash, String name, String desc, String brand, String creator, String creatorId, String cartridgeId) throws Exception
-    {
+    private static PreparedStatement UpdateMetadataQuery(Connection co, int type, String hash, String name, String desc,
+            String brand, String creator, String creatorId, String cartridgeId) throws Exception {
         PreparedStatement ret = null;
         String update = "";
-    
+
         switch (type) {
             case MioUtils.Types.GAME:
-            update = "UPDATE Games SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?; ";
+                update = "UPDATE Games SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?; ";
                 break;
             case MioUtils.Types.MANGA:
-            update = "UPDATE Manga SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?;";
+                update = "UPDATE Manga SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?;";
                 break;
             case MioUtils.Types.RECORD:
-            update = "UPDATE Records SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?;";
+                update = "UPDATE Records SET name = ?, description = ?, brand = ?, creator = ?, creatorID = ?, cartridgeID = ? WHERE hash == ?;";
                 break;
             default:
-            throw new Exception("Invalid file size");
+                throw new Exception("Invalid file size");
         }
 
         ret = co.prepareStatement(update);
@@ -322,5 +417,5 @@ public class MioStorage {
 
         return ret;
     }
-            
+
 }

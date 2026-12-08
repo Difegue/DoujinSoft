@@ -113,7 +113,7 @@ public class AdminServlet extends HttpServlet {
 
         ServletContext application = getServletConfig().getServletContext();
         String dataDir = application.getInitParameter("dataDirectory");
-        String output = "Nothing!";
+        String output = "";
         // Needed for mio filenames with non-standard characters
         req.setCharacterEncoding("UTF-8");
 
@@ -253,21 +253,21 @@ public class AdminServlet extends HttpServlet {
         if (req.getParameterMap().containsKey("sendgame") || req.getParameterMap().containsKey("sendmanga")) {
             // Send Wii mail through WC24
             ArrayList<MailItem> mails = new ArrayList<>();
-            
+
             Boolean isManga = req.getParameterMap().containsKey("sendmanga");
             int type = MioUtils.Types.GAME;
             String code = req.getParameter("wii_code");
             String hash = req.getParameter("game_hash");
             String mioPath = dataDir + "/mio/game/" + hash + ".miozip";
-            
+
             if (isManga) {
                 hash = req.getParameter("manga_hash");
                 mioPath = dataDir + "/mio/manga/" + hash + ".miozip";
                 type = MioUtils.Types.MANGA;
             }
-            
+
             File uncompressedMio = MioCompress.uncompressMio(new File(mioPath));
-            
+
             Metadata data = null;
             if (isManga) {
                 data = new MangaEdit(uncompressedMio.getAbsolutePath());
@@ -331,6 +331,23 @@ public class AdminServlet extends HttpServlet {
             }
         }
 
+        // Add missing content hashes used to identify equivalent mio files
+        if (req.getParameterMap().containsKey("set_content_hashes")) {
+
+            try (Connection connection = DriverManager
+                    .getConnection("jdbc:sqlite:" + dataDir + "/mioDatabase.sqlite")) {
+
+                ServletLog.log(Level.INFO, "Backfilling content hashes for all .mio files...");
+                output = MioStorage.BackfillContentHashes(connection, dataDir, ServletLog, MioUtils.Types.GAME);
+                output += MioStorage.BackfillContentHashes(connection, dataDir, ServletLog, MioUtils.Types.MANGA);
+                output += MioStorage.BackfillContentHashes(connection, dataDir, ServletLog, MioUtils.Types.RECORD);
+
+            } catch (Exception e) {
+                ServletLog.log(Level.SEVERE, e.getMessage());
+                output += e.getMessage();
+            }
+        }
+
         // Add missing miohash data to surveys
         if (req.getParameterMap().containsKey("add_missing_miohash")) {
             try {
@@ -343,8 +360,9 @@ public class AdminServlet extends HttpServlet {
             }
         }
 
-        // Output is dumb HTML
-        res.setContentType("text/html; charset=UTF-8");
+        // Output is plaintext
+        // (used to be html but all the methods in this just use basic linebreaks so...)
+        res.setContentType("text/plain; charset=UTF-8");
         res.getWriter().append(output);
     }
 
